@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>FixAI - Smart Gadget Repair</title>
+
+<style>
+
+body{
+    background:#0f172a;
+    font-family:Arial;
+    color:white;
+    text-align:center;
+    padding-top:40px;
+}
+
+textarea{
+    width:60%;
+    height:120px;
+    border-radius:10px;
+    border:none;
+    padding:15px;
+    font-size:16px;
+}
+
+input[type="file"]{
+    margin-top:20px;
+}
+
+button{
+    background:#22c55e;
+    color:white;
+    border:none;
+    padding:12px 25px;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:16px;
+    margin-top:15px;
+}
+
+button:hover{
+    background:#16a34a;
+}
+
+#result{
+    margin-top:40px;
+    width:60%;
+    margin-left:auto;
+    margin-right:auto;
+    background:#111827;
+    padding:25px;
+    border-radius:12px;
+    text-align:left;
+}
+
+#chatBox{
+    width:60%;
+    margin:auto;
+    margin-top:40px;
+}
+
+.chatMessage{
+    background:#1f2937;
+    padding:10px;
+    border-radius:8px;
+    margin-top:10px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>🔧 FixAI</h1>
+<p>AI Powered Gadget Diagnosis</p>
+
+
+<!-- ================= DESCRIPTION ================= -->
+
+<textarea 
+id="description"
+placeholder="Describe your issue... Example: Water is not entering the washing machine">
+</textarea>
+
+<br>
+
+<button onclick="describeIssue()">
+Start Diagnosis
+</button>
+
+
+<!-- ================= IMAGE UPLOAD ================= -->
+
+<div id="uploadSection" style="display:none;">
+
+<h2>Upload Image</h2>
+
+<input type="file" id="imageInput">
+
+<br>
+
+<button onclick="analyzeImage()">
+Analyze Image
+</button>
+
+</div>
+
+
+
+<!-- ================= RESULT ================= -->
+
+<div id="result"></div>
+
+
+
+<!-- ================= CHAT ================= -->
+
+<div id="chatBox" style="display:none;">
+
+<h2>💬 Ask AI Anything</h2>
+
+<input 
+id="chatInput"
+placeholder="Ask follow-up questions..."
+style="
+width:80%;
+padding:12px;
+border-radius:8px;
+border:none;
+">
+
+<button onclick="sendChat()">Send</button>
+
+<div id="chatMessages"></div>
+
+</div>
+
+
+
+<script>
+
+let SESSION_ID = null;
+
+
+// =====================================
+// DESCRIBE ISSUE
+// =====================================
+
+async function describeIssue(){
+
+    const description = document.getElementById("description").value;
+
+    if(!description){
+        alert("Please describe the problem first.");
+        return;
+    }
+
+    document.getElementById("result").innerHTML = "🧠 AI is thinking...";
+
+    const res = await fetch("http://127.0.0.1:5000/describe",{
+
+        method:"POST",
+
+        headers:{
+            "Content-Type":"application/json"
+        },
+
+        body: JSON.stringify({
+            description: description
+        })
+    });
+
+    const data = await res.json();
+
+    SESSION_ID = data.session_id;
+
+    document.getElementById("result").innerHTML = `
+        <h2>🧠 AI Initial Thoughts</h2>
+        <p>${data.what_ai_thinks}</p>
+
+        <h3>📸 Please upload photos of:</h3>
+        <ul>
+            ${data.photos_to_upload.map(p=>`<li>${p}</li>`).join("")}
+        </ul>
+    `;
+
+    document.getElementById("uploadSection").style.display="block";
+}
+
+
+
+// =====================================
+// ANALYZE IMAGE
+// =====================================
+
+async function analyzeImage(){
+
+    const file = document.getElementById("imageInput").files[0];
+
+    if(!file){
+        alert("Please upload an image.");
+        return;
+    }
+
+    const formData = new FormData();
+
+    formData.append("image", file);
+    formData.append("session_id", SESSION_ID);
+
+    document.getElementById("result").innerHTML = "🧠 AI is thinking... (may take 5–15 seconds)";
+
+
+    const res = await fetch("http://127.0.0.1:5000/analyze",{
+
+        method:"POST",
+        body:formData
+    });
+
+    const data = await res.json();
+
+    document.getElementById("result").innerHTML = `
+        <h2>Diagnosis Result</h2>
+
+        <b>Device:</b> ${data.device} <br><br>
+        <b>Issue:</b> ${data.issue} <br><br>
+        <b>Severity:</b> ${data.severity} <br><br>
+        <b>Can User Fix:</b> ${data.can_user_fix} <br><br>
+        <b>Estimated Cost:</b> ${data.estimated_cost} <br><br>
+
+        <b>Repair Steps:</b>
+        <ul>
+            ${(data.repair_steps || []).map(s=>`<li>${s}</li>`).join("")}
+        </ul>
+
+        <b>Technician Reason:</b> ${data.reason_if_not_fixable || "N/A"} <br><br>
+
+        <b>Safety Advice:</b> ${data.safety_advice}
+    `;
+
+    document.getElementById("chatBox").style.display="block";
+}
+
+
+
+// =====================================
+// CHAT
+// =====================================
+
+async function sendChat(){
+
+    const msg = document.getElementById("chatInput").value;
+
+    if(!msg) return;
+
+    document.getElementById("chatMessages").innerHTML += `
+        <div class="chatMessage"><b>You:</b> ${msg}</div>
+    `;
+
+    document.getElementById("chatInput").value = "";
+
+    const res = await fetch("http://127.0.0.1:5000/chat",{
+
+        method:"POST",
+
+        headers:{
+            "Content-Type":"application/json"
+        },
+
+        body: JSON.stringify({
+            session_id: SESSION_ID,
+            message: msg
+        })
+    });
+
+    const data = await res.json();
+
+    document.getElementById("chatMessages").innerHTML += `
+        <div class="chatMessage"><b>AI:</b> ${data.reply}</div>
+    `;
+
+}
+
+</script>
+
+</body>
+</html>
